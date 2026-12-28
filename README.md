@@ -78,8 +78,8 @@ $client = new Client('kkhay_live_your_api_key_here');
 $response = $client->createInvoice([
     'amount'        => 49.99,
     'currency'      => 'USD',
-    'payNetwork'    => 'bsc',       // or 'polygon', 'solana', 'bitcoin', 'tron', etc.
-    'payToken'      => 'USDT',      // or 'USDC', 'BTC', 'ETH', 'SOL', 'TON', etc.
+    'payNetwork'    => 'base',      // EVM chains support native + ERC-20/BEP-20 tokens ('base', 'bsc', 'polygon', 'arbitrum')
+    'payToken'      => 'USDC',      // Non-EVM chains accept native coins only ('SOL', 'TON', 'TRX', 'BTC', 'XRP', etc.)
     'orderId'       => 'ORDER-8821',
     'title'         => 'Pro Subscription',
     'customerEmail' => 'customer@example.com',
@@ -91,7 +91,7 @@ $response = $client->createInvoice([
 $invoice = $response['invoice'];
 
 echo "Invoice ID: " . $invoice['id'] . "\n";
-echo "Pay Address: " . $invoice['payAddress'] . "\n";
+echo "Deposit Address: " . $invoice['depositAddress'] . "\n";
 echo "Checkout URL: " . $invoice['hostedUrl'] . "\n";
 ```
 
@@ -137,6 +137,22 @@ foreach ($result['items'] as $inv) {
 ```php
 $health = $client->checkHealth();
 echo "Status: " . $health['status'] . "\n";
+```
+
+### 6. Rate-Limit Handling (`HTTP 429`)
+
+When a request is rate limited, `KkhayApiException::getRetryAfter()` returns the wait time in seconds (from the `Retry-After` header or JSON `retryAfter` field):
+
+```php
+use Kkhay\Exception\KkhayApiException;
+
+try {
+    $result = $client->listInvoices(['page' => 1, 'limit' => 20]);
+} catch (KkhayApiException $e) {
+    if ($e->getStatus() === 429 && $e->getRetryAfter() !== null) {
+        echo "Rate limited. Retry after " . $e->getRetryAfter() . "s\n";
+    }
+}
 ```
 
 ---
@@ -254,22 +270,25 @@ Matches PostgreSQL schema enum values:
 
 ## 🌐 Supported Blockchains (190+ Networks)
 
-| Network | Code | Type | Popular Tokens |
+> **Non-EVM Native-Only Rule:** EVM networks (`185+` chains including `base`, `bsc`, `polygon`, `arbitrum`, `eth`, `optimism`, `avalanche`) support **both native coins and ERC-20/BEP-20 tokens** (`USDC`, `USDT`, `ETH`, `BNB`, `POL`, `DAI`). Non-EVM chains accept **native coins only**.
+
+| Network | Code | Type | Supported Assets |
 | :--- | :--- | :--- | :--- |
+| **Base** | `base` | EVM (L2) | USDC, USDT, ETH, DAI |
 | **BNB Smart Chain** | `bsc` | EVM | USDT, USDC, BNB, DAI |
 | **Polygon** | `polygon` | EVM | USDT, USDC, POL, WETH |
 | **Arbitrum One** | `arbitrum` | EVM (L2) | USDT, USDC, ARB, ETH |
-| **Base** | `base` | EVM (L2) | USDC, ETH, DAI |
 | **Ethereum** | `eth` | EVM (L1) | USDT, USDC, ETH, DAI |
-| **Solana** | `solana` / `sol` | High-Throughput | SOL, USDT, USDC |
-| **TON Network** | `ton` | High-Throughput | TON, USDT |
-| **Tron** | `tron` / `trx` | TRC-20 | TRX, USDT, USDC |
-| **Bitcoin** | `bitcoin` / `btc`| UTXO | BTC |
-| **XRP Ledger** | `xrpl` / `xrp` | Ledger | XRP |
-| **Dogecoin** | `dogecoin` / `doge`| UTXO | DOGE |
-| **Litecoin** | `litecoin` / `ltc` | UTXO | LTC |
+| **Solana** | `solana` / `sol` | High-Throughput | SOL (native only) |
+| **TON Network** | `ton` | High-Throughput | TON (native only) |
+| **Tron** | `tron` / `trx` | TVM | TRX (native only) |
+| **Bitcoin** | `bitcoin` / `btc` | UTXO | BTC (native only) |
+| **XRP Ledger** | `xrpl` / `xrp` | Ledger | XRP (native only) |
+| **Dogecoin** | `dogecoin` / `doge` | UTXO | DOGE (native only) |
+| **Litecoin** | `litecoin` / `ltc` | UTXO | LTC (native only) |
+| **Bitcoin Cash** | `bch` | UTXO | BCH (native only) |
 
-*And 180+ additional networks dynamically routed through K Khay.*
+*And 180+ additional EVM networks dynamically routed through K Khay.*
 
 ---
 

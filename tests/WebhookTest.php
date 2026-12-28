@@ -28,6 +28,8 @@ class WebhookTest extends TestCase
         $this->assertTrue(Webhook::verifySignature($payload, $signature, $secret));
         // Verify with surrounding whitespace
         $this->assertTrue(Webhook::verifySignature($payload, "  " . $signature . "  \n", $secret));
+        // Verify uppercase hex signature
+        $this->assertTrue(Webhook::verifySignature($payload, strtoupper($signature), $secret));
     }
 
     public function testVerifySignatureWithArrayPayload(): void
@@ -53,7 +55,10 @@ class WebhookTest extends TestCase
         $this->assertFalse(Webhook::verifySignature($payload, $signature, 'wrong_secret'));
         $this->assertFalse(Webhook::verifySignature($payload, null, $secret));
         $this->assertFalse(Webhook::verifySignature($payload, '', $secret));
+        $this->assertFalse(Webhook::verifySignature($payload, '   ', $secret));
         $this->assertFalse(Webhook::verifySignature($payload, $signature, ''));
+        $this->assertFalse(Webhook::verifySignature($payload, $signature, '   '));
+        $this->assertFalse(Webhook::verifySignature($payload, $signature, null));
     }
 
     public function testParseEventSuccess(): void
@@ -66,9 +71,9 @@ class WebhookTest extends TestCase
             'order_id' => 'ORD-5544',
             'amount' => 120.00,
             'currency' => 'USD',
-            'pay_network' => 'solana',
+            'pay_network' => 'base',
             'pay_token' => 'USDC',
-            'tx_hash' => '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d',
+            'tx_hash' => '0xabc123456789',
         ]);
         $signature = hash_hmac('sha256', $payload, $secret);
 
@@ -78,7 +83,7 @@ class WebhookTest extends TestCase
         $this->assertEquals('inv_0192e2b3', $event['invoice_id']);
         $this->assertEquals('ORD-5544', $event['order_id']);
         $this->assertEquals(120.00, $event['amount']);
-        $this->assertEquals('solana', $event['pay_network']);
+        $this->assertEquals('base', $event['pay_network']);
         $this->assertEquals('USDC', $event['pay_token']);
     }
 

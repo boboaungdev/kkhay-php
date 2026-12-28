@@ -6,7 +6,7 @@ use Kkhay\Exception\KkhayApiException;
 
 class Client
 {
-    public const VERSION = '1.0.4';
+    public const VERSION = '1.0.5';
 
     private string $apiKey;
     private string $baseUrl;
@@ -80,7 +80,16 @@ class Client
             curl_setopt($ch, CURLOPT_POSTFIELDS, $jsonData);
         }
 
+        $responseHeaders = [];
         curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+        curl_setopt($ch, CURLOPT_HEADERFUNCTION, static function ($curl, string $header) use (&$responseHeaders): int {
+            $len = strlen($header);
+            $parts = explode(':', $header, 2);
+            if (count($parts) === 2) {
+                $responseHeaders[strtolower(trim($parts[0]))] = trim($parts[1]);
+            }
+            return $len;
+        });
 
         $response = curl_exec($ch);
         $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -97,16 +106,30 @@ class Client
             $message = "Request failed with status " . $httpCode;
             $code = null;
             $details = null;
+            $retryAfter = null;
+
+            if (isset($responseHeaders['retry-after']) && ctype_digit($responseHeaders['retry-after'])) {
+                $parsedHeader = (int) $responseHeaders['retry-after'];
+                if ($parsedHeader > 0) {
+                    $retryAfter = $parsedHeader;
+                }
+            }
 
             if (is_array($decoded)) {
                 $message = $decoded['message'] ?? $decoded['error'] ?? $message;
                 $code = $decoded['code'] ?? null;
                 $details = $decoded['details'] ?? null;
+                if ($retryAfter === null && isset($decoded['retryAfter']) && is_numeric($decoded['retryAfter'])) {
+                    $parsedBody = (int) $decoded['retryAfter'];
+                    if ($parsedBody > 0) {
+                        $retryAfter = $parsedBody;
+                    }
+                }
             } elseif (!empty($response)) {
                 $message = $response;
             }
 
-            throw new KkhayApiException($httpCode, $message, $code, $details);
+            throw new KkhayApiException($httpCode, $message, $code, $details, $retryAfter);
         }
 
         return is_array($decoded) ? $decoded : ['data' => $response];
@@ -126,12 +149,14 @@ class Client
             throw new \InvalidArgumentException("createInvoice: 'amount' (or 'priceAmount') must be a positive number.");
         }
 
-        if (empty($params['payNetwork'])) {
-            throw new \InvalidArgumentException("createInvoice: 'payNetwork' is required (e.g. 'bsc', 'polygon', 'solana', 'bitcoin').");
+        $payNetwork = isset($params['payNetwork']) ? strtolower(trim((string) $params['payNetwork'])) : '';
+        if ($payNetwork === '') {
+            throw new \InvalidArgumentException("createInvoice: 'payNetwork' is required (e.g. 'base', 'bsc', 'polygon', 'solana', 'bitcoin').");
         }
 
-        if (empty($params['payToken'])) {
-            throw new \InvalidArgumentException("createInvoice: 'payToken' is required (e.g. 'USDT', 'USDC', 'BTC', 'ETH', 'SOL').");
+        $payToken = isset($params['payToken']) ? strtoupper(trim((string) $params['payToken'])) : '';
+        if ($payToken === '') {
+            throw new \InvalidArgumentException("createInvoice: 'payToken' is required (e.g. 'USDC', 'USDT', 'BTC', 'ETH', 'SOL').");
         }
 
         $currency = $params['currency'] ?? $params['priceCurrency'] ?? 'USD';
@@ -141,8 +166,8 @@ class Client
             'priceAmount' => floatval($amount),
             'currency' => strtoupper(trim($currency)),
             'priceCurrency' => strtoupper(trim($currency)),
-            'payNetwork' => strtolower(trim($params['payNetwork'])),
-            'payToken' => strtoupper(trim($params['payToken'])),
+            'payNetwork' => $payNetwork,
+            'payToken' => $payToken,
             'type' => $params['type'] ?? InvoiceType::PAYMENT,
         ]);
 

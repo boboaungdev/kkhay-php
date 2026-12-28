@@ -65,7 +65,7 @@ class ClientTest extends TestCase
 
     public function testVersionConstant(): void
     {
-        $this->assertEquals('1.0.4', Client::VERSION);
+        $this->assertEquals('1.0.5', Client::VERSION);
     }
 
     public function testInvoiceStatusConstants(): void
@@ -179,7 +179,7 @@ class ClientTest extends TestCase
         $client->createInvoice([
             'priceAmount' => 150.50,
             'priceCurrency' => 'eur',
-            'payNetwork' => 'solana',
+            'payNetwork' => 'base',
             'payToken' => 'usdc',
             'type' => InvoiceType::SUBSCRIPTION,
         ]);
@@ -188,7 +188,7 @@ class ClientTest extends TestCase
         $this->assertEquals(150.50, $client->lastData['priceAmount']);
         $this->assertEquals('EUR', $client->lastData['currency']);
         $this->assertEquals('EUR', $client->lastData['priceCurrency']);
-        $this->assertEquals('solana', $client->lastData['payNetwork']);
+        $this->assertEquals('base', $client->lastData['payNetwork']);
         $this->assertEquals('USDC', $client->lastData['payToken']);
         $this->assertEquals('SUBSCRIPTION', $client->lastData['type']);
     }
@@ -213,9 +213,9 @@ class ClientTest extends TestCase
         $client = new TestableClient('test_key');
         $client->mockResponse = ['items' => []];
 
-        $client->listInvoices(['limit' => 10, 'status' => 'PAID']);
+        $client->listInvoices(['limit' => 10, 'status' => 'PAID', 'type' => 'PAYMENT', 'search' => 'ORD-101']);
 
-        $this->assertEquals('/v1/gateway/invoices?limit=10&status=PAID', $client->lastPath);
+        $this->assertEquals('/v1/gateway/invoices?limit=10&status=PAID&type=PAYMENT&search=ORD-101', $client->lastPath);
         $this->assertEquals('GET', $client->lastMethod);
     }
 
@@ -237,6 +237,11 @@ class ClientTest extends TestCase
         $this->assertEquals(404, $ex->getStatus());
         $this->assertEquals('INVOICE_NOT_FOUND', $ex->getErrorCode());
         $this->assertEquals(['id' => '123'], $ex->getDetails());
+        $this->assertNull($ex->getRetryAfter());
         $this->assertStringContainsString('KkhayApiException [HTTP 404]: Invoice not found', $ex->getMessage());
+
+        $rateLimited = new KkhayApiException(429, 'Rate limit exceeded', 'RATE_LIMITED', null, 60);
+        $this->assertEquals(429, $rateLimited->getStatus());
+        $this->assertEquals(60, $rateLimited->getRetryAfter());
     }
 }
